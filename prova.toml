@@ -13,6 +13,8 @@ jobs = 1
 [profiles.ci]
 jobs = 1
 format = "json"
+# CI heeds the p6m-pin reminder, so a slip from the released v1 tag back to a branch fails CI.
+heed = ["p6m-pin"]
 
 # Database containers come from prova's external package system (the built-in `db` module is not part
 # of the released prova binary). Pinned to the released v1 tags.
