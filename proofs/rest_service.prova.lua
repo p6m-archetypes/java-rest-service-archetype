@@ -1,5 +1,6 @@
 --- Render-verification suite for the Java REST service archetype: each persistence variant lays
---- out correctly and is fully rendered, and the hollow (None) rendering stays hollow.
+--- out correctly and is fully rendered, the hollow (None) rendering stays hollow, and every
+--- resource library renders code that compiles.
 ---
 --- Every rendering comes from `p6m.spec{}` + `p6m.render` — the shape harness — so the paths this
 --- file expects are BUILT from the same identity the archetype was answered with, never spelled by
@@ -104,3 +105,64 @@ prova.group(none.label .. ":image", { requires = { "docker" } }, function(g)
     t:expect(image, "built image ref"):never():is_empty()
   end)
 end)
+
+-- Every resource library, compiled. The persistence variants above boot in the standards SUT, but
+-- cache, messaging and object storage are never selected there, so nothing else proves that
+-- java-resource-{redis,kafka,pulsar,s3,azure-blob} render code that compiles against the
+-- dependencies the poms pull in. Kafka and Pulsar are alternatives, so two renders cover all seven
+-- libraries: each selects every resource it can, and its production image build (which packages
+-- the server module and everything it depends on) is the compile check. Distinct project names
+-- keep their render fixtures apart (the label names the dir).
+local FULL_RESOURCES = {
+  { project = "kafka-service",  persistence = "PostgreSQL", messaging = "Kafka",  access = "produce" },
+  -- Open defect this proof found: the server pom template declares
+  -- org.springframework.pulsar:spring-pulsar-spring-boot-starter with no version, and the Spring Boot
+  -- 3.4 BOM does not manage it (Boot's own starter is org.springframework.boot:spring-boot-starter-pulsar),
+  -- so Maven refuses the POM. The case stays at full strength as a promise: it reports PROMISED while
+  -- red and FAILS the moment the template is fixed, until `promises` graduates to `proves`.
+  { project = "pulsar-service", persistence = "MySQL",      messaging = "Pulsar", access = "consume",
+    promises = "the Pulsar render compiles: the server pom's spring-pulsar-spring-boot-starter has no "
+      .. "version the Spring Boot BOM manages (YP6M-5221)" },
+}
+for _, v in ipairs(FULL_RESOURCES) do
+  local answers = { object_storage = { "S3", "Azure Blob" } }
+  for k, x in pairs(LANG_ANSWERS) do answers[k] = x end
+  local s = p6m.spec{
+    language = "java", shape = "full", transport = "rest",
+    project = v.project, entity = "example", solution = "acme-platform",
+    persistence = v.persistence, cache = "Redis", messaging = v.messaging,
+    messaging_access = v.access, registry = "ghcr.io/acme",
+    answers = answers, required = { group_id = true, artifactory_host = true },
+  }
+  local p = s.project_dir
+  local server = p .. "-server/src/main/"
+  local pkg = server .. "java/acme/platform/" .. s.id.project_snake:gsub("_", "") .. "/server/"
+  local project = p6m.render(s)
+
+  archetect.verify(project, {
+    name = s.label .. ":resources",
+    project_dir = s.project_dir,
+    expected_files = {
+      p .. "-persistence/pom.xml",
+      server .. "resources/application-persistence.yaml",
+      pkg .. "cache/RedisConfig.java",
+      server .. "resources/application-cache.yaml",
+      pkg .. "messaging/" .. v.messaging .. "Config.java",
+      server .. "resources/application-messaging.yaml",
+      pkg .. "storage/S3Config.java",
+      pkg .. "storage/AzureBlobConfig.java",
+    },
+  })
+
+  prova.group(s.label .. ":resources-image", { requires = { "docker" } }, function(g)
+    g:test("production image builds with " .. v.persistence .. ", Redis, " .. v.messaging
+      .. ", S3 and Azure Blob", { promises = v.promises }, function(t)
+      local root = t:use(project):dir(s.project_dir)
+      local image = docker.build{
+        context = root.path,
+        dockerfile = ".platform/docker/prd/Dockerfile",
+      }
+      t:expect(image, "built image ref"):never():is_empty()
+    end)
+  end)
+end
