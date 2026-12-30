@@ -66,8 +66,8 @@
         </dependency>
 {% elseif messaging == "Pulsar" %}
         <dependency>
-            <groupId>org.springframework.pulsar</groupId>
-            <artifactId>spring-pulsar-spring-boot-starter</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-pulsar</artifactId>
         </dependency>
 {% endif %}
 {% if has_s3 %}
