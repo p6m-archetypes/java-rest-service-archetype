@@ -115,14 +115,10 @@ end)
 -- keep their render fixtures apart (the label names the dir).
 local FULL_RESOURCES = {
   { project = "kafka-service",  persistence = "PostgreSQL", messaging = "Kafka",  access = "produce" },
-  -- Open defect this proof found: the server pom template declares
-  -- org.springframework.pulsar:spring-pulsar-spring-boot-starter with no version, and the Spring Boot
-  -- 3.4 BOM does not manage it (Boot's own starter is org.springframework.boot:spring-boot-starter-pulsar),
-  -- so Maven refuses the POM. The case stays at full strength as a promise: it reports PROMISED while
-  -- red and FAILS the moment the template is fixed, until `promises` graduates to `proves`.
-  { project = "pulsar-service", persistence = "MySQL",      messaging = "Pulsar", access = "consume",
-    promises = "the Pulsar render compiles: the server pom's spring-pulsar-spring-boot-starter has no "
-      .. "version the Spring Boot BOM manages (YP6M-5221)" },
+  -- Pulsar rides Boot's own starter, org.springframework.boot:spring-boot-starter-pulsar, which the
+  -- Spring Boot BOM manages. The server pom once named spring-pulsar-spring-boot-starter with no
+  -- version the BOM manages, and Maven refused the POM; this build is what proves it compiles now.
+  { project = "pulsar-service", persistence = "MySQL",      messaging = "Pulsar", access = "consume" },
 }
 for _, v in ipairs(FULL_RESOURCES) do
   local answers = { object_storage = { "S3", "Azure Blob" } }
@@ -156,7 +152,7 @@ for _, v in ipairs(FULL_RESOURCES) do
 
   prova.group(s.label .. ":resources-image", { requires = { "docker" } }, function(g)
     g:test("production image builds with " .. v.persistence .. ", Redis, " .. v.messaging
-      .. ", S3 and Azure Blob", { promises = v.promises }, function(t)
+      .. ", S3 and Azure Blob", function(t)
       local root = t:use(project):dir(s.project_dir)
       local image = docker.build{
         context = root.path,
